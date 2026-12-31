@@ -63,8 +63,8 @@ async function register(db, ceremony, key, id, proof) {
     if (typeof key !== 'string' || !existsSync(enrollment)) fail(403, 'invalid-enrollment')
     const {token, expires} = JSON.parse(decrypt(readFileSync(enrollment, 'utf8')))
     if (expires < time() || !equal(token, key)) fail(403, 'invalid-enrollment')
-    await rows(db, `INSERT INTO ixl_admins(admin_id,login,credential_id,public_key,signature_count,status,recovery)
-      VALUES(?,?,?,?,?,'active',?)`, [admin, login, ...params])
+    await rows(db, `INSERT INTO ixl_admins(admin_id,login,credential_id,public_key,signature_count,status,recovery,created_at)
+      VALUES(?,?,?,?,?,'active',?,UTC_TIMESTAMP(6))`, [admin, login, ...params])
     await rows(db, "INSERT INTO ixl_admin_roles(scope_id,admin_id,role) VALUES ('default',?,'Admin')", [admin])
   } else {
     if (admin !== await adminKey(db, login, key)) fail(401, 'passkey')

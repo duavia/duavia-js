@@ -22,7 +22,7 @@ export async function dashboard(db, scope, state) {
     const counts = await run(`SELECT status,COUNT(*) AS total FROM ixl_${table} WHERE scope_id=? GROUP BY status`)
     metrics[table] = counts.map(({status, total}) => ({status, total: Number(total)}))
   }
-  const [unplanned] = await run(`SELECT COUNT(*) AS total,TIMESTAMPDIFF(SECOND,MIN(created_at),UTC_TIMESTAMP(6)) AS oldest
+  const [unplanned] = await run(`SELECT COUNT(*) AS total,UNIX_TIMESTAMP()-UNIX_TIMESTAMP(MIN(created_at)) AS oldest
     FROM ixl_outbox WHERE scope_id=? AND planned_at IS NULL`)
   metrics.outbox = {total: Number(unplanned.total), oldest: unplanned.oldest === null ? null : Number(unplanned.oldest)}
   const [expired] = await run(`SELECT COUNT(*) AS amount FROM ixl_deliveries WHERE scope_id=? AND status='processing'
@@ -33,7 +33,7 @@ export async function dashboard(db, scope, state) {
   metrics.activity = await run(`SELECT actor,operation,resource,result,created_at,correlation_id FROM ixl_audit
     WHERE scope_id=? ORDER BY created_at DESC LIMIT 7`)
   for (const table of ['inbox', 'outbox']) {
-    const points = await run(`SELECT TIMESTAMPDIFF(MINUTE,?,created_at) AS bucket,COUNT(*) AS amount
+    const points = await run(`SELECT FLOOR((UNIX_TIMESTAMP(created_at)-UNIX_TIMESTAMP(?))/60) AS bucket,COUNT(*) AS amount
       FROM ixl_${table} WHERE scope_id=? AND created_at>=? AND created_at<? GROUP BY bucket`,
     [since, scope, since, until])
     for (const {bucket, amount} of points) history[Number(bucket)][table] = Number(amount)

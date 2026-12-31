@@ -134,9 +134,13 @@ export async function saveDraft(db, actor, body) {
     await db.beginTransaction()
     active = true
     const before = await draftSnapshot(db, key)
-    const update = createOnly ? '' : ` AS fresh ON DUPLICATE KEY UPDATE draft=fresh.draft,
-      label=IF(ixl_objects.definition IS NULL,fresh.label,ixl_objects.label)`
-    await rows(db, 'INSERT INTO ixl_objects(object_key,label,draft) VALUES(?,?,?)' + update, [key, definition.label, draft])
+    if (!before || createOnly) {
+      await rows(db, 'INSERT INTO ixl_objects(object_key,label,draft,updated_at) VALUES(?,?,?,UTC_TIMESTAMP(6))',
+        [key, definition.label, draft])
+    } else {
+      await rows(db, 'UPDATE ixl_objects SET draft=?,label=IF(definition IS NULL,?,label),updated_at=UTC_TIMESTAMP(6) WHERE object_key=?',
+        [draft, definition.label, key])
+    }
     await adminAudit(db, actor, 'draft', key, 'ok', before, await draftSnapshot(db, key))
     await db.commit()
   } catch (error) {

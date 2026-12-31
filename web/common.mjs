@@ -3,6 +3,8 @@ import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {createConnection} from 'node:net'
 import mysql from 'mysql2/promise'
+import {connectOdbc} from './odbc.mjs'
+import {legacySql} from './mysql.mjs'
 
 export const home = process.env.DUAVIA_HOME || '/var/lib/duavia'
 const master = readFileSync(process.env.DUAVIA_MASTER || '/run/secrets/master')
@@ -67,14 +69,19 @@ export function health() {
 
 export async function database(config) {
   const {host, port, database, runtime, mysqlCa} = config
-  const db = await mysql.createConnection({
+  const version = Number(config.mysqlVersion ?? 80400)
+  const charset = version >= 50503 ? 'utf8mb4' : 'utf8'
+  const db = config.mysqlDsn ? await connectOdbc(config) : await mysql.createConnection({
     host, port: Number(port), database, user: runtime.user, password: runtime.password,
-    charset: 'utf8mb4', timezone: 'Z', dateStrings: true, jsonStrings: true,
+    charset, timezone: 'Z', dateStrings: true, jsonStrings: true,
     connectTimeout: 6000, supportBigNumbers: true, flags: '-LOCAL_FILES',
     ssl: {ca: mysqlCa || undefined, rejectUnauthorized: true, verifyIdentity: true, minVersion: 'TLSv1.2'}
   })
   try {
-    await db.query("SET time_zone='+00:00'")
+    db.mysqlVersion = version
+    db.legacy = Boolean(config.legacyMysql)
+    if (version >= 40103) await db.query("SET time_zone='+00:00'")
+    if (config.mysqlDsn && version >= 40100) await db.query('SET NAMES ' + charset)
     return db
   } catch (error) {
     db.destroy()
@@ -83,7 +90,7 @@ export async function database(config) {
 }
 
 export async function rows(db, sql, params = []) {
-  return (await db.execute(sql, params))[0]
+  return (await db.execute(db.legacy ? legacySql(db, sql) : sql, params))[0]
 }
 
 export function parseData(text) {

@@ -33,7 +33,10 @@ async function adminActor(db, hash, scope, csrf) {
     if (!equal(session.csrf, csrf)) fail(403, 'csrf')
     const result = await rows(db, `UPDATE ixl_sessions SET expires_at=UTC_TIMESTAMP(6)+INTERVAL 30 MINUTE
       WHERE verifier=? AND expires_at>UTC_TIMESTAMP(6)`, [hash])
-    if (result.affectedRows !== 1) fail(401, 'session')
+    if (result.affectedRows !== 1) {
+      if (!db.legacy) fail(401, 'session')
+      await adminSession(db, hash)
+    }
   }
   return {admin: session.admin, login: session.user, scope, roles}
 }

@@ -1,6 +1,7 @@
 import {createHash, createHmac} from 'node:crypto'
 import {existsSync, readFileSync} from 'node:fs'
 import {isIP} from 'node:net'
+import {addressBytes} from './mysql.mjs'
 import {join} from 'node:path'
 import {decrypt, equal, fail, health, home, rows} from './common.mjs'
 
@@ -16,8 +17,10 @@ async function clientRateLimit(ctx, db, ip) {
   let observed
   await db.beginTransaction()
   try {
-    await rows(db, ipAccess.count, [ip, rpm])
-    const [current] = await rows(db, ipAccess.observed, [ip])
+    const sql = db.legacy ? ipAccess.legacy : ipAccess
+    if (db.legacy) await rows(db, sql.init, [ip])
+    await rows(db, sql.count, db.legacy ? [rpm, ip] : [ip, rpm])
+    const [current] = await rows(db, sql.observed, [ip])
     observed = current
     await db.commit()
   } catch (error) {
@@ -35,7 +38,7 @@ export async function principal(ctx, db) {
   if (!health().running || existsSync(join(home, 'paused'))) fail(503, 'unavailable')
   const addresses = ctx.req.headersDistinct['x-duavia-client-ip']
   if (addresses?.length !== 1 || !isIP(addresses[0]) || addresses[0].includes('%')) fail(403, 'ip-denied')
-  const ip = addresses[0]
+  const ip = db.legacy ? addressBytes(addresses[0]) : addresses[0]
   await clientRateLimit(ctx, db, ip)
   const headers = ctx.req.headersDistinct.authorization
   if (headers?.length !== 1) fail(401, 'unauthorized')
@@ -47,7 +50,8 @@ export async function principal(ctx, db) {
     AND s.status='active' AND a.valid_from<=UTC_TIMESTAMP(6) AND a.revoked_at IS NULL
     AND (a.expires_at IS NULL OR a.expires_at>UTC_TIMESTAMP(6))`, [token[1]])
   if (!row || !equal(decrypt(row.material), token[2])) fail(401, 'unauthorized')
-  const [access] = await rows(db, ipAccess.allowed, [ip, row.scope_id, row.connection_id])
+  const sql = db.legacy ? ipAccess.legacy : ipAccess
+  const [access] = await rows(db, sql.allowed, [...(db.legacy ? [ip, ip] : [ip]), row.scope_id, row.connection_id])
   if (access?.listed == null) fail(503)
   if (Number(access.listed) > 0 && !Number(access.permitted)) fail(403, 'ip-denied')
   return [row.scope_id, row.connection_id]
@@ -180,7 +184,7 @@ export async function verifyWebhook(ctx, db, client, raw, idem) {
     await rows(db, `INSERT INTO ixl_webhook_nonces(scope_id,connection_id,signer_id,nonce,expires_at)
       VALUES(?,?,?,?,?)`, [...client, params.keyid, params.nonce, expiry])
   } catch (error) {
-    if (error.errno === 1062) fail(401, 'reused-nonce')
+    if (error.errno === 1062 || error.sqlState === '23000') fail(401, 'reused-nonce')
     throw error
   }
 }

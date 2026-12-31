@@ -140,9 +140,8 @@ async function saveMapping(db, body, ids, route) {
   if (!object?.definition) fail(404, 'not-found')
   const allowed = allowedFields(map, JSON.parse(object.definition).operations, route)
   const stored = await compile(map, allowed)
-  await rows(db, `INSERT INTO ixl_rest_mappings(scope_id,connection_id,${columns.join(',')})
-    VALUES(?,?,?,?,?,?,?,?,?,?) AS fresh ON DUPLICATE KEY UPDATE method=fresh.method,
-    path=fresh.path,fields=fresh.fields,format=fresh.format,root=fresh.root`,
+  await rows(db, `REPLACE INTO ixl_rest_mappings(scope_id,connection_id,${columns.join(',')})
+    VALUES(?,?,?,?,?,?,?,?,?,?)`,
   [...ids, map.method, map.path, stored, map.format, map.root])
   return map
 }

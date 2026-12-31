@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs'
 import {isDeepStrictEqual} from 'node:util'
 import {decrypt, fail, parseData, rows, seal, send, work} from './common.mjs'
 
@@ -56,19 +57,30 @@ async function deliveryStats(db, client, batches) {
   })
 }
 
+const sql = JSON.parse(readFileSync(new URL('../contracts/export-access.json', import.meta.url), 'utf8')).authorized
+
+function visibleExport(record) {
+  if (!record) return false
+  const {operations} = JSON.parse(record.definition)
+  const grants = [operations.read?.fields, operations.export?.fields,
+    ...[record.read_fields, record.export_fields, record.out_fields].map(value => JSON.parse(value))]
+  if (!grants.every(fields => Array.isArray(fields) && fields.includes('id'))) return false
+  const {batch_id, object_key, status, captured} = record
+  return {batch_id, object_key, status, captured}
+}
+
 export async function exportsApi(ctx, db, client, batch, itemsRoute) {
   const limit = pageLimit(ctx)
-  const sql = `SELECT e.batch_id,e.object_key,e.status,e.captured FROM ixl_exports e
-    JOIN ixl_permissions p USING(scope_id,connection_id,object_key)
-    WHERE e.scope_id=? AND e.connection_id=? AND p.direction='inbound' AND p.operation='export' `
+
   if (!batch) {
     const context = [...client, 'export-list']
     const after = cursorFor(ctx, context) ?? ''
     const records = await rows(db, sql + `AND e.batch_id>? ORDER BY e.batch_id LIMIT ${limit + 1}`, [...client, after])
-    const items = await deliveryStats(db, client, records.slice(0, limit))
+    const items = await deliveryStats(db, client, records.slice(0, limit).map(visibleExport).filter(Boolean))
     return pageResult(ctx, context, items, records.length > limit ? records[limit - 1].batch_id : null)
   }
-  const [entry] = await rows(db, sql + 'AND e.batch_id=?', [...client, batch])
+  const [record] = await rows(db, sql + 'AND e.batch_id=?', [...client, batch])
+  const entry = visibleExport(record)
   if (!entry) fail(404, 'not-found')
   if (!itemsRoute) {
     const [stats] = await deliveryStats(db, client, [entry])
