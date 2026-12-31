@@ -13,6 +13,8 @@
 
 **Duavia JS syncs data between legacy applications and partner systems through a Node.js REST API.** This open-source Information eXchange Layer (IXL) maps existing database fields to API objects. Partners can submit updates via REST and receive changes through signed webhooks, Cloudflare Queues, Amazon SNS or Amazon SQS.
 
+**[Duavia Network](https://github.com/duavia/duavia-network)** connects two installations over WebRTC. Invite a partner from Admin Center, review the field mappings and choose Direct Only, Automatic or Relay Only. The optional [peer installer](https://github.com/duavia/duavia-network/blob/main/installation.md) supports native Linux and Docker.
+
 [![Admin Center showing activity, delivery status and capture lag with sample data](https://raw.githubusercontent.com/duavia/duavia-php/main/docs/admin-center.webp)](https://duavia.eu/en/#gallery)
 
 **Admin Center can stay entirely on your intranet.** Expose only the integration endpoints your partners need. The same React interface is available in [English](https://duavia.eu/en/), [Română](https://duavia.eu/ro/), [Deutsch](https://duavia.eu/de/), [Français](https://duavia.eu/fr/), [Español](https://duavia.eu/es/) and [Italiano](https://duavia.eu/it/).

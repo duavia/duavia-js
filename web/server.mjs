@@ -3,6 +3,7 @@ import {randomBytes} from 'node:crypto'
 import {existsSync, readFileSync, rmSync, statSync} from 'node:fs'
 import {join} from 'node:path'
 import {database, decrypt, equal, fail, home, locked, requestObject, send, work} from './common.mjs'
+import {adminAudit} from './audit.mjs'
 import {adminAccess} from './auth.mjs'
 import {compileObject, designer, readDraft, saveDraft} from './designer.mjs'
 import {saveRest} from './rest.mjs'
@@ -39,6 +40,20 @@ async function installation(ctx, path, raw, origin) {
 }
 
 async function manage(db, actor, action, body) {
+  if (action === 'network') {
+    if (actor.scope !== 'default' || !actor.roles.includes('Admin')) fail(403, 'permission')
+    const params = [actor, body]
+    if (body.op === 'suggest') {
+      const file = join(home, 'openai')
+      if (!existsSync(file)) fail(422, 'network-ai')
+      params.push(decrypt(readFileSync(file, 'utf8').trim()))
+    }
+    const result = await work('network', params)
+    if (!['status', 'directory', 'preview', 'contract'].includes(body.op)) {
+      await adminAudit(db, actor, 'network.' + body.op, 'Network', 'ok')
+    }
+    return result
+  }
   if (action === 'aiSettings' || action === 'aiSuggest') return openai(db, actor, action, body)
   if (action === 'integrationPlan' || action === 'integrationApply') {
     return work('manage', [actor, action, await aiPlanRequest(actor, action, body)])

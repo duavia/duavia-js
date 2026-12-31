@@ -112,7 +112,7 @@ export function requestObject(raw) {
 export async function work(command, args) {
   const frame = JSON.stringify([command, args]) + '\n'
   if (Buffer.byteLength(frame) > 16777216) fail(413, 'limit')
-  const socket = createConnection(join(home, 'jobs.sock'))
+  const socket = createConnection(join(home, command === 'network' ? 'network.sock' : 'jobs.sock'))
   socket.setTimeout(285000, () => socket.destroy(new Error('worker timeout')))
   try {
     socket.write(frame)
@@ -121,6 +121,9 @@ export async function work(command, args) {
     const [status, response] = parseData(Buffer.concat(chunks).toString())
     if (status !== 200) fail(status, response)
     return response
+  } catch (error) {
+    if (command === 'network' && !error.status) fail(503, 'network-offline')
+    throw error
   } finally {
     socket.destroy()
   }
