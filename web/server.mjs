@@ -6,6 +6,7 @@ import {database, decrypt, equal, fail, home, locked, requestObject, send, work}
 import {adminAccess} from './auth.mjs'
 import {designer, readDraft, saveDraft} from './designer.mjs'
 import {saveRest} from './rest.mjs'
+import {openai} from './openai.mjs'
 import {publicApi} from './api.mjs'
 
 const socket = join(home, 'web.sock')
@@ -36,6 +37,7 @@ async function installation(ctx, path, raw, origin) {
 }
 
 async function manage(db, actor, action, body) {
+  if (action === 'aiSettings' || action === 'aiSuggest') return openai(db, actor, action, body)
   if (action === 'draft') return saveDraft(db, actor, body)
   if (action === 'designer') return designer(db, actor, body)
   if (action === 'restMapping') return saveRest(db, actor, body)

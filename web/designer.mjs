@@ -127,15 +127,16 @@ export async function saveDraft(db, actor, body) {
   let active = false
   try {
     authorize(actor)
-    const {definition} = body
+    const {definition, createOnly = false} = body
+    if (typeof createOnly !== 'boolean') fail(422, 'invalid')
     if (!record(definition) || definition.key !== key) fail(422, 'object-key')
     const draft = JSON.stringify(compileObject(definition))
     await db.beginTransaction()
     active = true
     const before = await draftSnapshot(db, key)
-    await rows(db, `INSERT INTO ixl_objects(object_key,label,draft) VALUES(?,?,?) AS fresh
-      ON DUPLICATE KEY UPDATE draft=fresh.draft,
-      label=IF(ixl_objects.definition IS NULL,fresh.label,ixl_objects.label)`, [key, definition.label, draft])
+    const update = createOnly ? '' : ` AS fresh ON DUPLICATE KEY UPDATE draft=fresh.draft,
+      label=IF(ixl_objects.definition IS NULL,fresh.label,ixl_objects.label)`
+    await rows(db, 'INSERT INTO ixl_objects(object_key,label,draft) VALUES(?,?,?)' + update, [key, definition.label, draft])
     await adminAudit(db, actor, 'draft', key, 'ok', before, await draftSnapshot(db, key))
     await db.commit()
   } catch (error) {
