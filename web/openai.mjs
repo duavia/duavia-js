@@ -32,28 +32,44 @@ function settings(body) {
 }
 
 function selection(body) {
-  const {language, tables} = body
-  if (!shape(body, ['language', 'tables']) || !['en', 'ro', 'de', 'fr', 'it', 'es'].includes(language) ||
-      !strings(tables) || tables.length > 8 || new Set(tables).size !== tables.length) fail(422, 'ai-selection')
+  const {language, description = '', tables} = body
+  const manual = Object.hasOwn(body, 'tables')
+  if (Object.keys(body).some(key => !['language', 'description', 'tables'].includes(key)) ||
+      !['en', 'ro', 'de', 'fr', 'it', 'es'].includes(language) || typeof description !== 'string' ||
+      !/^.{0,3000}$/su.test(description) || (!manual && !description.trim()) ||
+      (manual && (!strings(tables) || tables.length > 8 || new Set(tables).size !== tables.length))) {
+    fail(422, 'ai-selection')
+  }
   const catalog = JSON.parse(decrypt(readFileSync(join(home, 'metadata'))))
-  const selected = tables.map(name => {
-    const table = catalog.tables.find(item => item.name === name)
-    if (!table || /^ixl_/i.test(name)) fail(422, 'ai-selection')
+  const eligible = new Map()
+  for (const table of catalog.tables) {
+    if (text(table.name) && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(table.name) && !/^ixl_/i.test(table.name)) {
+      eligible.set(table.name, table)
+    }
+  }
+  const names = new Set(manual ? tables : eligible.keys())
+  if (!names.size) fail(422, 'ai-no-match')
+  const root = manual ? tables[0] : null
+  const selected = Array.from(names, name => {
+    const table = eligible.get(name)
+    if (!table) fail(422, 'ai-selection')
     const columns = table.columns.map(({name, type, nullable}) => {
       if (!text(name) || !text(type)) fail(422, 'ai-selection')
       return {name, type, nullable: nullable === true || nullable === 'YES'}
     })
     const indexes = table.indexes.filter(i => !i.partial && text(i.name) && strings(i.columns))
       .map(({name, unique, columns}) => ({name, unique: Boolean(unique), columns}))
-    const foreignKeys = table.foreignKeys.filter(f => f.local && tables.includes(f.target) &&
+    const foreignKeys = table.foreignKeys.filter(f => f.local && names.has(f.target) &&
       text(f.name) && strings(f.columns) && strings(f.references))
       .map(({name, target, columns, references}) => ({name, target, columns, references}))
     return {name, columns, indexes, foreignKeys}
   })
-  return JSON.stringify({language, tables: selected})
+  const input = JSON.stringify({language, description, root, tables: selected})
+  if (Buffer.byteLength(input) > 600 * 1024) fail(422, 'ai-catalog')
+  return {input, names, root}
 }
 
-function proposal(raw) {
+function proposal(raw, {names, root}) {
   let value
   try {
     const result = JSON.parse(raw)
@@ -68,9 +84,13 @@ function proposal(raw) {
   } catch {
     fail(422, 'ai-response')
   }
-  if (!shape(value, ['key', 'label', 'identity', 'relations', 'fields']) ||
+  if (!shape(value, ['root', 'key', 'label', 'identity', 'relations', 'fields']) ||
+      ![value.root, value.key, value.label].every(v => typeof v === 'string') ||
+      !Array.isArray(value.identity) || !Array.isArray(value.fields) ||
+      !Array.isArray(value.relations) || value.relations.length > 7) fail(422, 'ai-response')
+  if (!value.identity.length && !value.fields.length) fail(422, 'ai-no-match')
+  if (!names.has(value.root) || (root !== null && root !== value.root) ||
       !text(value.key) || !/^[a-z][a-z0-9_]{0,37}$/.test(value.key) || !text(value.label) || !strings(value.identity) ||
-      !Array.isArray(value.relations) || !Array.isArray(value.fields) ||
       !value.relations.every(r => shape(r, ['parent', 'foreignKey']) && text(r.parent) && text(r.foreignKey)) ||
       !value.fields.every(f => shape(f, ['key', 'source']) && text(f.key) && text(f.source))) fail(422, 'ai-response')
   return value
@@ -83,7 +103,8 @@ async function suggest(db, body) {
   const request = JSON.parse(readFileSync(contract, 'utf8'))
   if (request.store !== false || request.text?.format?.type !== 'json_schema' ||
       request.text.format.strict !== true) fail(503, 'ai-config')
-  request.input = selection(body)
+  const context = selection(body)
+  request.input = context.input
   const chunks = []
   let size = 0
   try {
@@ -106,7 +127,7 @@ async function suggest(db, body) {
     if (error.problem) throw error
     fail(503, 'ai-request')
   }
-  const result = proposal(Buffer.concat(chunks).toString('utf8'))
+  const result = proposal(Buffer.concat(chunks).toString('utf8'), context)
   const existing = await rows(db, 'SELECT 1 FROM ixl_objects WHERE object_key=?', [result.key])
   if (existing.length) fail(422, 'ai-selection')
   return {proposal: result}
