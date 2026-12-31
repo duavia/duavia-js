@@ -51,6 +51,8 @@ sh duavia install --docker --connector c
 
 ### Native Linux
 
+The JavaScript API runs independently of PHP and Java. Only this edition requires Node.js and npm. The installer builds the React Admin Center with native esbuild.
+
 Install Nginx, Node.js 22.13+ with npm and matching Node headers, a C++20 compiler and the [shared native dependencies](https://github.com/duavia/duavia-php/blob/main/docs/operations.md#select-a-host). Set `NODE_INCLUDE_DIR` if `node.h` is outside the Node installation prefix. The installer compiles the Unix socket module directly without node-gyp.
 
 ```sh
