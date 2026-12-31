@@ -10,7 +10,7 @@
   <a href="https://github.com/duavia/duavia-php">PHP edition</a>
 </p>
 
-**Duavia is an open-source Information eXchange Layer (IXL) for monolithic applications.** Map fields visually, reconcile identifiers and control what each partner can read or change. Send updates over REST, Cloudflare Queues, Amazon SNS or Amazon SQS.
+**Duavia JS syncs data between legacy applications and partner systems through a Node.js REST API.** This open-source Information eXchange Layer (IXL) maps existing database fields to API objects. Partners can submit updates via REST and receive changes through signed webhooks, Cloudflare Queues, Amazon SNS or Amazon SQS.
 
 [![Admin Center showing activity, delivery status and capture lag with sample data](https://raw.githubusercontent.com/duavia/duavia-php/main/docs/admin-center.webp)](https://duavia.eu/en/#gallery)
 
