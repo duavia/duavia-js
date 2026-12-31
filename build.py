@@ -10,7 +10,7 @@ import zipapp
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-SQL = ("schema.sql", "admin.sql", "cdc.sql")
+SQL = ("schema.sql", "admin.sql", "cdc.sql", "business_logic.sql", "reconciliation.sql", "source_cdc.sql")
 ADMIN = ("index.html", "package.json", "tsconfig.json", "vite.config.ts",
          "src/*.css", "src/*.ts", "src/*.tsx")
 WEB = ("package.json", "package-lock.json", "*.mjs", "*.cjs", "*.js", "*.conf")
@@ -76,9 +76,11 @@ def wheel(core, workspace, cli, standards):
     package = runtime / "duavia"
     collect(core / "runtime", runtime, ("pyproject.toml",))
     collect(core / "runtime/duavia", package, ("*.py",), exclude=("web_runtime.py",))
+    collect(core / "runtime/duavia/connectors", package / "connectors", ("*.py",))
     collect(cli, package, ("web_runtime.py",))
     collect(core / "runtime/sql", package / "sql", SQL)
     collect(core / "contracts", package / "contracts", ("*.json",))
+    collect(core / "runtime/duavia/portal", package / "portal", ("*.html", "*.mjs", "*.css"))
     assets(core, workspace, package, run)
     if standards is None:
         collect(core / "deploy", workspace / "deploy", ("standards*.py",))

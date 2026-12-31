@@ -1,4 +1,5 @@
-import {fail, parseData, requestObject, rows, send, work} from './common.mjs'
+import {fail, parseData, requestObject, send, work} from './common.mjs'
+import {partnerApi} from './partner.mjs'
 import {principal, verifyWebhook} from './client.mjs'
 import {cursorFor, exportsApi, pageLimit, pageResult, queryParam} from './exports.mjs'
 
@@ -34,14 +35,6 @@ async function listObjects(ctx, client, key) {
   return pageResult(ctx, context, page.items, page.next)
 }
 
-async function requestStatus(ctx, db, client, id) {
-  const [row] = await rows(db, `SELECT i.result,i.status FROM ixl_inbox i JOIN ixl_permissions p
-    USING(scope_id,connection_id,object_key,operation) WHERE i.scope_id=? AND i.connection_id=?
-    AND i.request_id=? AND p.direction='inbound'`, [...client, id])
-  if (!row) fail(404, 'not-found')
-  return send(ctx, row.result ? parseData(row.result) : {request_id: id, status: row.status})
-}
-
 async function writeObject(ctx, client, method, key, id, idem, raw) {
   const op = new Map([['POST', 'create'], ['PATCH', 'update'], ['DELETE', 'delete']]).get(method)
   if (!op || (id === null) !== (op === 'create')) fail(405, 'http-error')
@@ -64,10 +57,11 @@ async function writeObject(ctx, client, method, key, id, idem, raw) {
 
 export async function publicApi(ctx, db, path, method, raw) {
   const client = await principal(ctx, db)
+  if (path === '/api/mcp' || path.startsWith('/api/portal/')) return partnerApi(ctx, client, path, raw)
   if (method === 'GET') {
     if (path === '/api/openapi.json') return send(ctx, await work('contract', client))
     const status = /^\/api\/requests\/([^/]+)$/.exec(path)
-    if (status) return requestStatus(ctx, db, client, status[1])
+    if (status) return send(ctx, await work('requestStatus', [...client, status[1]]))
     const batch = /^\/api\/exports(?:\/([^/]+)(\/items)?)?$/.exec(path)
     if (batch) return exportsApi(ctx, db, client, batch[1], batch[2])
   }

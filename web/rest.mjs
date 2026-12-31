@@ -3,7 +3,8 @@ import {adminAudit} from './audit.mjs'
 import {adminPublish} from './events.mjs'
 
 const columns = ['object_key', 'direction', 'operation', 'method', 'path', 'fields', 'format', 'root']
-const inputs = new Set([...columns, 'connection_id', 'schema', 'remove'])
+const inputs = new Set([...columns, 'connection_id', 'schema', 'remove', 'connector', 'transforms'])
+const extras = data => Object.fromEntries(['connector', 'transforms'].filter(k => Object.hasOwn(data, k)).map(k => [k, data[k]]))
 const where = 'scope_id=? AND connection_id=? AND object_key=? AND direction=? AND operation=?'
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
@@ -103,6 +104,11 @@ async function compile(map, allowed) {
     await work('validateProfile', [map])
   }
   const stored = {paths: fields, compiled: {tree, segments, route: path.split('{id}')}}
+  if ('connector' in map || 'transforms' in map) {
+    if (format !== 'json') fail(422, 'invalid-format')
+    await work('validateProfile', [map])
+    Object.assign(stored, extras(map))
+  }
   if (format === 'ngds') stored.schema = map.schema
   return JSON.stringify(stored)
 }
@@ -113,12 +119,14 @@ async function snapshot(db, ids) {
   if (!row) return null
   const data = JSON.parse(row.fields)
   row.fields = row.format === 'ngds' || record(data.compiled) ? data.paths : data
+  if (record(data.compiled)) Object.assign(row, extras(data))
   if (row.format === 'ngds') row.schema_id = md5(data.schema).toString('hex')
   return row
 }
 
 async function saveMapping(db, body, ids, route) {
   const map = Object.fromEntries(columns.map(key => [key, body[key]]))
+  Object.assign(map, extras(body))
   if (Array.isArray(map.fields) && !map.fields.length) map.fields = {}
   if (columns.some(key => key === 'fields' ? !record(map.fields) : typeof map[key] !== 'string')) {
     fail(422, 'invalid-mapping')

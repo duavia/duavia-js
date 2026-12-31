@@ -1,4 +1,4 @@
 [submodule "core"]
 	path = core
-	url = https://github.com/duavia/duavia-php.git
+	url = https://github.com/duavia/duavia-core.git
 	branch = main

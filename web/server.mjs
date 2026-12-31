@@ -6,13 +6,14 @@ import {database, decrypt, equal, fail, home, locked, requestObject, send, work}
 import {adminAccess} from './auth.mjs'
 import {compileObject, designer, readDraft, saveDraft} from './designer.mjs'
 import {saveRest} from './rest.mjs'
-import {openai} from './openai.mjs'
+import {openai, aiPlanRequest} from './openai.mjs'
 import {publicApi} from './api.mjs'
+import {partnerRoute} from './partner.mjs'
 
 const socket = join(home, 'web.sock')
 const settings = join(home, 'config')
 const local = new Set(['https://localhost:8080', 'https://127.0.0.1:8080'])
-const planning = new Set(['plan', 'apply', 'partnerPlan', 'partnerApply'])
+const planning = new Set(['plan', 'apply', 'partnerPlan', 'partnerApply', 'integrationPlan', 'integrationApply'])
 const edits = new Set(['draft', ...planning, 'objectState', 'refreshSchema'])
 const page = readFileSync(new URL('../static/index.html', import.meta.url))
 
@@ -39,6 +40,9 @@ async function installation(ctx, path, raw, origin) {
 
 async function manage(db, actor, action, body) {
   if (action === 'aiSettings' || action === 'aiSuggest') return openai(db, actor, action, body)
+  if (action === 'integrationPlan' || action === 'integrationApply') {
+    return work('manage', [actor, action, await aiPlanRequest(actor, action, body)])
+  }
   if (action === 'draft') return saveDraft(db, actor, body)
   if (action === 'designer') return designer(db, actor, body)
   if (action === 'restMapping') return saveRest(db, actor, body)
@@ -89,6 +93,7 @@ async function route(req, res) {
     if (!existsSync(settings)) fail(404, 'not-found')
     config = JSON.parse(decrypt(readFileSync(settings)))
     if (origin !== config[api ? 'apiOrigin' : 'adminOrigin']) fail(404, 'not-found')
+    if (api && partnerRoute(ctx, path, origin)) return
   }
   if (method === 'GET' && (setup || path === '/admin' || path === '/admin/')) {
     res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'})

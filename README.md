@@ -25,7 +25,7 @@
 | [Binlog reader](https://github.com/duavia/duavia-php/tree/main/connector) | Reads committed outbox changes from MySQL 8.4. Choose Python, Go or C at installation. |
 | [Internal service](https://github.com/duavia/duavia-php/tree/main/runtime/duavia) | Executes plans, reads connected databases and processes inbound and outbound deliveries. Python has no HTTP listener. |
 
-The [core submodule](core) supplies the shared React source, translations, database schema, worker and CLI. The JavaScript build supplies its own HTTP server and requires no PHP runtime.
+The [core submodule](https://github.com/duavia/duavia-core) supplies the shared React source, translations, database schema, worker and CLI. The JavaScript build supplies its own HTTP server and requires no PHP runtime. The [integration guide](https://github.com/duavia/duavia-php/blob/main/docs/integrations.md) covers the partner portal, MCP, SDKs, business logic and change capture.
 
 ## Installation
 
