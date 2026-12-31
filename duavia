@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+edition=js
+core=$PWD/core
+. "$core/deploy/native/cli.sh"

@@ -36,9 +36,6 @@ def collect(source, target, patterns, exclude=()):
 def installer(core, cli, mode):
     collect(core / "deploy/cli", cli, ("*.py",), exclude=("web_runtime.py",))
     collect(ROOT, cli, ("web_runtime.py",))
-    for language, sources in (("c", ("*.c", "*.h", "Makefile")), ("go", ("*.go", "go.mod", "go.sum"))):
-        path = Path("connector", language)
-        collect(core / path, cli / path, sources)
     compose = (core / "deploy/compose.yaml").read_text(encoding="utf-8")
     image = "    image: ghcr.io/duavia/duavia:main\n"
     if compose.count(image) != 1:
@@ -121,9 +118,9 @@ def main():
             wheel(core, workspace, cli, options.standards)
         archive = workspace / "duavia"
         zipapp.create_archive(cli, archive, interpreter="/usr/bin/env python3", compressed=True)
-        archive.chmod(0o755)
         output.parent.mkdir(exist_ok=True, parents=True)
-        shutil.move(archive, output)
+        subprocess.run(["sh", core / "deploy/native/package.sh", "js", archive, output, core],
+                       check=True, cwd=ROOT)
     print(output)
 
 
