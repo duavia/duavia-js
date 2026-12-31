@@ -39,7 +39,8 @@ function validateRoute(route, map) {
   const authority = split === -1 ? base.slice(8) : base.slice(8, split)
   if (!authority || authority.includes('@') || !URL.canParse(base)) fail(422, 'invalid-endpoint')
   const url = new URL(base)
-  if (!url.hostname || url.port) fail(422, 'invalid-endpoint')
+  const sapPort = url.port === '44300' && route.channel === 'https' && map.connector === 'sap'
+  if (!url.hostname || (url.port && !sapPort)) fail(422, 'invalid-endpoint')
   if (split !== -1) validatePath(base.slice(split), false)
   const {path, method, operation, fields} = map
   if (path.length > 1024 || base.replace(/\/$/, '').length + path.length > 2048) fail(422, 'invalid-path')
