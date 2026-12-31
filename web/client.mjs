@@ -1,14 +1,42 @@
 import {createHash, createHmac} from 'node:crypto'
-import {existsSync} from 'node:fs'
+import {existsSync, readFileSync} from 'node:fs'
+import {isIP} from 'node:net'
 import {join} from 'node:path'
 import {decrypt, equal, fail, health, home, rows} from './common.mjs'
 
 const signedHeaders = ['signature', 'signature-input', 'content-digest', 'idempotency-key', 'host']
 const required = ['@method', '@target-uri', 'content-digest', 'idempotency-key']
 const digestAlgorithms = new Map([['sha-256', 'sha256'], ['sha-512', 'sha512']])
+const ipAccess = JSON.parse(readFileSync(new URL('../contracts/ip-access.json', import.meta.url), 'utf8'))
+
+async function clientRateLimit(ctx, db, ip) {
+  const [setting] = await rows(db, ipAccess.limit)
+  const rpm = Number(setting?.rpm ?? 0)
+  if (rpm <= 0) return
+  let observed
+  await db.beginTransaction()
+  try {
+    await rows(db, ipAccess.count, [ip, rpm])
+    const [current] = await rows(db, ipAccess.observed, [ip])
+    observed = current
+    await db.commit()
+  } catch (error) {
+    await db.rollback()
+    throw error
+  }
+  if (observed?.hits == null || observed.retry_after == null) fail(503)
+  if (Number(observed.hits) > rpm) {
+    ctx.res.setHeader('Retry-After', String(Math.max(1, Number(observed.retry_after))))
+    fail(429, 'rate-limit')
+  }
+}
 
 export async function principal(ctx, db) {
   if (!health().running || existsSync(join(home, 'paused'))) fail(503, 'unavailable')
+  const addresses = ctx.req.headersDistinct['x-duavia-client-ip']
+  if (addresses?.length !== 1 || !isIP(addresses[0]) || addresses[0].includes('%')) fail(403, 'ip-denied')
+  const ip = addresses[0]
+  await clientRateLimit(ctx, db, ip)
   const headers = ctx.req.headersDistinct.authorization
   if (headers?.length !== 1) fail(401, 'unauthorized')
   const token = /^Bearer ([a-z0-9_-]{1,96})\.([^,\s]+)$/i.exec(headers[0])
@@ -19,6 +47,9 @@ export async function principal(ctx, db) {
     AND s.status='active' AND a.valid_from<=UTC_TIMESTAMP(6) AND a.revoked_at IS NULL
     AND (a.expires_at IS NULL OR a.expires_at>UTC_TIMESTAMP(6))`, [token[1]])
   if (!row || !equal(decrypt(row.material), token[2])) fail(401, 'unauthorized')
+  const [access] = await rows(db, ipAccess.allowed, [ip, row.scope_id, row.connection_id])
+  if (access?.listed == null) fail(503)
+  if (Number(access.listed) > 0 && !Number(access.permitted)) fail(403, 'ip-denied')
   return [row.scope_id, row.connection_id]
 }
 

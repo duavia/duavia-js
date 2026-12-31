@@ -44,10 +44,10 @@ async function manage(db, actor, action, body) {
   if (action === 'restMapping') return saveRest(db, actor, body)
   delete body.compiledObject
   if (action === 'partnerPlan') {
-    const {partner, definition, user, password} = body
+    const {partner, ownership, definition, user, password} = body
     if (!definition || typeof definition !== 'object' || Array.isArray(definition)) fail(422, 'object-key')
     const compiledObject = compileObject(definition)
-    body = {partner, object_key: compiledObject.key, compiledObject, user, password}
+    body = {partner, ownership, object_key: compiledObject.key, compiledObject, user, password}
   } else if (action === 'partnerApply') {
     const {object_key, ticket, confirmed, user, password} = body
     body = {object_key, ticket, confirmed, user, password}
@@ -116,7 +116,7 @@ function problem(res, error) {
   const conflict = error.sqlState === '23000'
   const status = error.problem ? error.status : conflict ? 409 : 503
   const code = error.problem ? error.code : conflict ? 'constraint' : 'unavailable'
-  if (status === 503 || status === 429) res.setHeader('Retry-After', '3')
+  if ((status === 503 || status === 429) && !res.hasHeader('Retry-After')) res.setHeader('Retry-After', '3')
   res.writeHead(status, {'Content-Type': 'application/problem+json', 'Cache-Control': 'no-store'})
   res.end(JSON.stringify({type: '/problems/' + code, status, code, title: STATUS_CODES[status],
     detail: code.replaceAll('-', ' '), instance: '/api/problems/' + randomBytes(16).toString('hex')}))

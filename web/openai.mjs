@@ -69,6 +69,32 @@ function selection(body) {
   return {input, names, root, description}
 }
 
+function mentions(description, phrase, verbatim = false) {
+  const literal = Array.from(phrase, c => '\\u{' + c.codePointAt(0).toString(16) + '}').join('')
+  const word = '[\\p{L}\\p{N}\\p{M}_]'
+  return new RegExp('(?<!' + word + ')' + literal + '(?!' + word + ')', verbatim ? 'u' : 'iu').test(description)
+}
+
+function partnerScope({partner, ownership, fields}, names, description) {
+  if (!shape(ownership, ['mode', 'source', 'lookup'])) fail(422, 'ai-response')
+  const {mode, source, lookup} = ownership
+  if (![mode, source, lookup].every(v => typeof v === 'string')) fail(422, 'ai-response')
+  const empty = !source && !lookup
+  if (!partner) return mode === 'none' && empty
+  if (!fields.length || !/^(?!\s)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,96}(?<!\s)$/u.test(partner) ||
+      !mentions(description, partner, true)) return false
+  if (mode === 'all') {
+    const scope = JSON.parse(readFileSync(new URL('../contracts/partner-scope.json', import.meta.url), 'utf8'))
+    if (!strings(scope.across) || !strings(scope.restricted)) fail(503, 'ai-config')
+    return empty && scope.across.some(term => mentions(description, term)) &&
+      !scope.restricted.some(term => mentions(description, term))
+  }
+  const path = value => /^[A-Za-z][A-Za-z0-9_]{0,63}\.[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(value) &&
+    names.has(value.split('.')[0])
+  return mode === 'own' && path(source) && (!lookup || path(lookup)) &&
+    fields.every(f => f.key.toLowerCase() !== 'duaviaowner' && f.source !== source && f.source !== lookup)
+}
+
 function proposal(raw, {names, root, description}) {
   let value
   try {
@@ -84,23 +110,16 @@ function proposal(raw, {names, root, description}) {
   } catch {
     fail(422, 'ai-response')
   }
-  if (!shape(value, ['root', 'key', 'label', 'partner', 'identity', 'relations', 'fields']) ||
+  if (!shape(value, ['root', 'key', 'label', 'partner', 'ownership', 'identity', 'relations', 'fields']) ||
       ![value.root, value.key, value.label, value.partner].every(v => typeof v === 'string') ||
       !Array.isArray(value.identity) || !Array.isArray(value.fields) ||
       !Array.isArray(value.relations) || value.relations.length > 7) fail(422, 'ai-response')
   if (!value.identity.length && !value.fields.length) fail(422, 'ai-no-match')
-  if (value.partner) {
-    const name = value.partner
-    if (!value.fields.length || !/^(?!\s)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,96}(?<!\s)$/u.test(name)) fail(422, 'ai-no-match')
-    const literal = Array.from(name, c => '\\u{' + c.codePointAt(0).toString(16) + '}').join('')
-    if (!new RegExp('(?<![\\p{L}\\p{N}\\p{M}_])' + literal + '(?![\\p{L}\\p{N}\\p{M}_])', 'u').test(description)) {
-      fail(422, 'ai-no-match')
-    }
-  }
   if (!names.has(value.root) || (root !== null && root !== value.root) ||
       !text(value.key) || !/^[a-z][a-z0-9_]{0,37}$/.test(value.key) || !text(value.label) || !strings(value.identity) ||
       !value.relations.every(r => shape(r, ['parent', 'foreignKey']) && text(r.parent) && text(r.foreignKey)) ||
       !value.fields.every(f => shape(f, ['key', 'source']) && text(f.key) && text(f.source))) fail(422, 'ai-response')
+  if (!partnerScope(value, names, description)) fail(422, 'ai-no-match')
   return value
 }
 
