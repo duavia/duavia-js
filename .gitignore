@@ -1,0 +1,7 @@
+/dist/
+/.build/
+/.duavia-js-*/
+node_modules/
+__pycache__/
+.env
+*.log

@@ -1,0 +1,11 @@
+{
+  "name": "@duavia/web",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=22.13" },
+  "dependencies": {
+    "@simplewebauthn/server": "14.2.1",
+    "mysql2": "3.27.0",
+    "unix-dgram": "2.0.7"
+  }
+}

@@ -1,0 +1,7 @@
+**
+!web/
+!web/*.mjs
+!web/nginx.conf
+!web/package.json
+!web/package-lock.json
+!web_runtime.py
