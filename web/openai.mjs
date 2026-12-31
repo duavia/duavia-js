@@ -66,10 +66,10 @@ function selection(body) {
   })
   const input = JSON.stringify({language, description, root, tables: selected})
   if (Buffer.byteLength(input) > 600 * 1024) fail(422, 'ai-catalog')
-  return {input, names, root}
+  return {input, names, root, description}
 }
 
-function proposal(raw, {names, root}) {
+function proposal(raw, {names, root, description}) {
   let value
   try {
     const result = JSON.parse(raw)
@@ -84,11 +84,19 @@ function proposal(raw, {names, root}) {
   } catch {
     fail(422, 'ai-response')
   }
-  if (!shape(value, ['root', 'key', 'label', 'identity', 'relations', 'fields']) ||
-      ![value.root, value.key, value.label].every(v => typeof v === 'string') ||
+  if (!shape(value, ['root', 'key', 'label', 'partner', 'identity', 'relations', 'fields']) ||
+      ![value.root, value.key, value.label, value.partner].every(v => typeof v === 'string') ||
       !Array.isArray(value.identity) || !Array.isArray(value.fields) ||
       !Array.isArray(value.relations) || value.relations.length > 7) fail(422, 'ai-response')
   if (!value.identity.length && !value.fields.length) fail(422, 'ai-no-match')
+  if (value.partner) {
+    const name = value.partner
+    if (!value.fields.length || !/^(?!\s)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,96}(?<!\s)$/u.test(name)) fail(422, 'ai-no-match')
+    const literal = Array.from(name, c => '\\u{' + c.codePointAt(0).toString(16) + '}').join('')
+    if (!new RegExp('(?<![\\p{L}\\p{N}\\p{M}_])' + literal + '(?![\\p{L}\\p{N}\\p{M}_])', 'u').test(description)) {
+      fail(422, 'ai-no-match')
+    }
+  }
   if (!names.has(value.root) || (root !== null && root !== value.root) ||
       !text(value.key) || !/^[a-z][a-z0-9_]{0,37}$/.test(value.key) || !text(value.label) || !strings(value.identity) ||
       !value.relations.every(r => shape(r, ['parent', 'foreignKey']) && text(r.parent) && text(r.foreignKey)) ||
@@ -128,7 +136,8 @@ async function suggest(db, body) {
     fail(503, 'ai-request')
   }
   const result = proposal(Buffer.concat(chunks).toString('utf8'), context)
-  const existing = await rows(db, 'SELECT 1 FROM ixl_objects WHERE object_key=?', [result.key])
+  const existing = await rows(db, "SELECT 1 FROM ixl_objects WHERE object_key=? " +
+    "AND (?=0 OR status<>'paused' OR draft IS NOT NULL OR definition IS NOT NULL)", [result.key, Number(!!result.partner)])
   if (existing.length) fail(422, 'ai-selection')
   return {proposal: result}
 }

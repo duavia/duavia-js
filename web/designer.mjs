@@ -54,7 +54,7 @@ function objectPath(value) {
   return parts
 }
 
-function compileObject(definition) {
+export function compileObject(definition) {
   if (!objectKey(definition.key)) fail(422, 'object-key')
   if (typeof definition.label !== 'string' || !/^.{1,160}$/su.test(definition.label)) fail(422, 'invalid-label')
   const fields = definition.fields ?? []

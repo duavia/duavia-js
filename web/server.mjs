@@ -4,7 +4,7 @@ import {existsSync, readFileSync, rmSync, statSync} from 'node:fs'
 import {join} from 'node:path'
 import {database, decrypt, equal, fail, home, locked, requestObject, send, work} from './common.mjs'
 import {adminAccess} from './auth.mjs'
-import {designer, readDraft, saveDraft} from './designer.mjs'
+import {compileObject, designer, readDraft, saveDraft} from './designer.mjs'
 import {saveRest} from './rest.mjs'
 import {openai} from './openai.mjs'
 import {publicApi} from './api.mjs'
@@ -12,7 +12,8 @@ import {publicApi} from './api.mjs'
 const socket = join(home, 'web.sock')
 const settings = join(home, 'config')
 const local = new Set(['https://localhost:8080', 'https://127.0.0.1:8080'])
-const edits = new Set(['draft', 'plan', 'apply', 'objectState', 'refreshSchema'])
+const planning = new Set(['plan', 'apply', 'partnerPlan', 'partnerApply'])
+const edits = new Set(['draft', ...planning, 'objectState', 'refreshSchema'])
 const page = readFileSync(new URL('../static/index.html', import.meta.url))
 
 async function installation(ctx, path, raw, origin) {
@@ -42,8 +43,15 @@ async function manage(db, actor, action, body) {
   if (action === 'designer') return designer(db, actor, body)
   if (action === 'restMapping') return saveRest(db, actor, body)
   delete body.compiledObject
-  if (action === 'plan' || action === 'apply') {
-    if (actor.scope !== 'default' || !actor.roles.includes('Admin')) fail(403, 'permission')
+  if (action === 'partnerPlan') {
+    const {partner, definition, user, password} = body
+    if (!definition || typeof definition !== 'object' || Array.isArray(definition)) fail(422, 'object-key')
+    const compiledObject = compileObject(definition)
+    body = {partner, object_key: compiledObject.key, compiledObject, user, password}
+  } else if (action === 'partnerApply') {
+    const {object_key, ticket, confirmed, user, password} = body
+    body = {object_key, ticket, confirmed, user, password}
+  } else if (planning.has(action)) {
     if (typeof body.object_key !== 'string') fail(422, 'object-key')
     body.compiledObject = await readDraft(db, body.object_key)
   }
@@ -95,6 +103,7 @@ async function route(req, res) {
     const body = action === 'events' ? {} : requestObject(raw)
     const actor = await adminAccess(ctx, db, config, action, body)
     if (!actor) return
+    if (planning.has(action) && (actor.scope !== 'default' || !actor.roles.includes('Admin'))) fail(403, 'permission')
     const run = () => manage(db, actor, action, body)
     send(ctx, await (edits.has(action) ? locked('editor', run) : run()))
   } finally {
