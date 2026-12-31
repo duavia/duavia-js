@@ -23,7 +23,7 @@
 | Nginx | Serves compiled React assets, terminates HTTPS and forwards dynamic requests over a private Unix socket. |
 | [Node.js](web/) | Handles the API, WebAuthn, sessions, Server-Sent Events, audit records and compilation of visual mappings into JSON plans. |
 | [Binlog reader](https://github.com/duavia/duavia-php/tree/main/connector) | Reads committed outbox changes from MySQL 8.4. Choose Python, Go or C at installation. |
-| [Internal service](https://github.com/duavia/duavia-php/tree/main/runtime/) | Executes plans, reads connected databases and processes inbound and outbound deliveries. C and Go use a compiled coordinator over a private Unix socket. |
+| [Internal service](https://github.com/duavia/duavia-php/tree/main/runtime/) | The selected coordinator receives plans over a private Unix socket, reads connected databases and processes inbound and outbound deliveries. |
 
 The [core submodule](https://github.com/duavia/duavia-core) supplies the shared React source, translations, database schema, worker and CLI. The JavaScript build supplies its own HTTP server and requires no PHP runtime. The [integration guide](https://github.com/duavia/duavia-php/blob/main/docs/integrations.md) covers the partner portal, MCP, SDKs, business logic and change capture.
 
@@ -36,7 +36,7 @@ git clone --recurse-submodules https://github.com/duavia/duavia-js.git
 cd duavia-js
 ```
 
-Prepare MySQL 8.4 with InnoDB, ROW binlogging and FULL row images. Reserve local port 8080. Install OpenSSL and curl. Select **C** or **Go** for an installation that uses no Python during build, setup or operation.
+Prepare MySQL 8.4 with InnoDB, ROW binlogging and FULL row images. Reserve local port 8080. Install OpenSSL, curl and flock. Select **C** to compile the coordinator, worker, setup and recovery tools in C without Go or Python. Select **Go** to build and run the Go service without Python.
 
 ### Docker
 
@@ -51,10 +51,13 @@ sh duavia install --docker --connector c
 Install Nginx, Node.js 22.13+ with npm and matching Node headers, a C++20 compiler and the [shared native dependencies](https://github.com/duavia/duavia-php/blob/main/docs/operations.md#select-a-host). Set `NODE_INCLUDE_DIR` if `node.h` is outside the Node installation prefix. The installer compiles the Unix socket module directly without node-gyp.
 
 ```sh
-sh duavia install --native --connector go
+sh duavia doctor --native --connector c
+sh duavia install --native --connector c
 ```
 
-The same commands work with either worker. Both use a compiled Go coordinator. For the optional Python service, assemble the packaged installer with `python3 build.py --mode native` using Python 3.11+, build and saxonche 13.1.1, then run `./dist/duavia install --native --connector python`.
+The installer checks dependencies before installation and upgrades. Install any missing packages it lists, then repeat the command. Use `--connector go` in either mode to select Go. For Oracle with C, register the Oracle ODBC driver as `Oracle` for the service user and configure trust for the TCPS listener.
+
+For the optional Python service, assemble the packaged installer with `python3 build.py --mode native` using Python 3.11+, build and saxonche 13.1.1, then run `./dist/duavia install --native --connector python`.
 
 Open `https://localhost:8080/setup` locally. Compare the certificate fingerprint with the one in the terminal, enter the single-use token and configure the database and HTTPS origins. Review the migration plan before applying it, then enroll the first administrator.
 
