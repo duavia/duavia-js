@@ -3,4 +3,16 @@ set -eu
 cd "$(dirname "$0")"
 edition=js
 core=$PWD/core
+if [ ! -r "$core/deploy/native/cli.sh" ]; then
+    case "${DUAVIA_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}}" in
+        ro*) path=ro/instalare/erori-frecvente ;;
+        de*) path=de/installation/fehlerbehebung ;;
+        fr*) path=fr/installation/depannage ;;
+        es*) path=es/instalacion/errores-frecuentes ;;
+        it*) path=it/installazione/errori-frequenti ;;
+        *) path=en/getting-started/troubleshooting ;;
+    esac
+    printf 'Missing submodule: core/deploy/native/cli.sh\nhttps://duavia.eu/%s/js-java-core/\n' "$path" >&2
+    exit 2
+fi
 . "$core/deploy/native/cli.sh"
