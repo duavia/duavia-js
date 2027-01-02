@@ -103,7 +103,11 @@ async function route(req, res) {
   const api = path.startsWith('/api/')
   let config
   if (setup) {
-    if (!local.has(origin) || existsSync(settings)) fail(404, 'not-found')
+    if (!local.has(origin) || existsSync(settings)) {
+      if (method !== 'GET') fail(404, 'not-found')
+      res.writeHead(404, {'Content-Type': 'text/html; charset=utf-8'})
+      return res.end(page.toString().replace('<body>', '<body data-setup-blocked>'))
+    }
   } else {
     if (!existsSync(settings)) fail(404, 'not-found')
     config = JSON.parse(decrypt(readFileSync(settings)))
